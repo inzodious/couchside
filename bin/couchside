@@ -84,10 +84,11 @@ else
 fi
 target=$(cd "$repo/${subdir:-.}" && pwd)
 
-# What a build is of: the project's commit and edits, and couchside's. A change to either rebuilds.
+# What a build is of: the project's commit and edits, couchside's, and the project's profile. A change to any rebuilds.
+profile=${COUCHSIDE_PROFILES:-$CONFIG/profiles}/$name
 stamp() {
-  for d in "$repo" "$SIM"; do
-    if git -C "$d" rev-parse -q HEAD >/dev/null 2>&1; then git -C "$d" rev-parse HEAD; git -C "$d" diff HEAD | sha1sum; git -C "$d" ls-files -o --exclude-standard | sha1sum
+  for d in "$repo" "$SIM" $([[ -d $profile ]] && echo "$profile"); do
+    if git -C "$d" rev-parse -q HEAD >/dev/null 2>&1; then git -C "$d" rev-parse HEAD; git -C "$d" diff HEAD -- . | sha1sum; git -C "$d" ls-files -o --exclude-standard | sha1sum
     else find "$d" -path '*/build' -prune -o -type f -newer "$app/stamp" -print 2>/dev/null | head -1; fi
   done | sha1sum | cut -c1-40
 }

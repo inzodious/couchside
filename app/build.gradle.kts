@@ -207,6 +207,7 @@ val patchedPaths = PatchList.read(projectPatchList).keys
 val patchSources = tasks.register<PatchSources>("patchSources") {
     projectPatches.from(listOf(projectPatchList).filter { it.isFile })
     root.set(target.root.path)
+    patchedFiles.from(patchedPaths.map { target.root.resolve(it) })
     libraryPatches.set(provider {
         val jars = librarySources.files.map { it.path }
         libraryOverlays.map { it.resolve("patches.txt") }.filter { it.isFile }.associate { it.path to jars }
