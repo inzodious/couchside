@@ -211,6 +211,8 @@ abstract class PatchSources : DefaultTask() {
     /** The app's patch list (paths under the project root). */
     @get:InputFiles abstract val projectPatches: ConfigurableFileCollection
     @get:Input abstract val root: Property<String>
+    /** The project's files the patches apply to, so a change to one of them patches it again. */
+    @get:InputFiles abstract val patchedFiles: ConfigurableFileCollection
     /** Libraries' patch lists (paths inside the library's sources jar), each with its sources jars. */
     @get:Input abstract val libraryPatches: MapProperty<String, List<String>>
     @get:OutputDirectory abstract val out: DirectoryProperty
