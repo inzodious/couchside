@@ -154,7 +154,7 @@ abstract class WriteTarget : DefaultTask() {
 
 /**
  * Compose for Android gives a key event's `nativeKeyEvent` as android.view.KeyEvent; on desktop it's an AWT event.
- * For every package of the app that reads it, this writes `repeatCount`/`eventTime` extensions in
+ * For every package of the app that reads it, this writes extensions for the event's common getters in
  * that package, answered with the Android event the simulator's remote sent (couchside.shim.Keys).
  */
 abstract class GenerateNativeKeys : DefaultTask() {
@@ -177,6 +177,12 @@ abstract class GenerateNativeKeys : DefaultTask() {
                 |
                 |internal val Any.repeatCount: Int get() = couchside.shim.Keys.current?.repeatCount ?: 0
                 |internal val Any.eventTime: Long get() = couchside.shim.Keys.current?.eventTime ?: android.os.SystemClock.uptimeMillis()
+                |internal val Any.downTime: Long get() = couchside.shim.Keys.current?.downTime ?: android.os.SystemClock.uptimeMillis()
+                |internal val Any.keyCode: Int get() = couchside.shim.Keys.current?.keyCode ?: android.view.KeyEvent.KEYCODE_UNKNOWN
+                |internal val Any.scanCode: Int get() = couchside.shim.Keys.current?.scanCode ?: 0
+                |internal val Any.metaState: Int get() = couchside.shim.Keys.current?.metaState ?: 0
+                |internal val Any.isLongPress: Boolean get() = couchside.shim.Keys.current?.isLongPress ?: false
+                |internal val Any.isCanceled: Boolean get() = couchside.shim.Keys.current?.isCanceled ?: false
                 |""".trimMargin(),
             )
         }
