@@ -192,7 +192,8 @@ abstract class GenerateNativeKeys : DefaultTask() {
 /**
  * The few lines of an app, or of a library's sources, that name something only Android has and that no shim can stand
  * in for. A patches.txt lists blocks of `file: <path>` and `- <old>` / `+ <new>` pairs (exact text within one line);
- * the patched copy is compiled in place of the original, and the build stops when an old text is gone.
+ * the patched copy is compiled in place of the original. An app patch that no longer fits is skipped with a warning;
+ * a library patch whose old text is gone stops the build.
  */
 object PatchList {
     fun read(file: File): Map<String, List<Pair<String, String>>> {
@@ -242,8 +243,20 @@ abstract class PatchSources : DefaultTask() {
             }
             return text
         }
+        // The app's own files change all the time, so a patch that no longer fits is skipped with a warning rather than
+        // stopping the build: a deleted file needs no patch, and a changed line may not need one any more. If it still
+        // does, the compiler names the line. (Library patches stay strict: a library's sources only change with its version.)
         projectPatches.files.forEach { list ->
-            PatchList.read(list).forEach { (path, edits) -> write(path, apply(list.path, path, File(root.get(), path).readText(), edits)) }
+            PatchList.read(list).forEach { (path, edits) ->
+                val file = File(root.get(), path)
+                if (!file.isFile) { logger.quiet("couchside: $path is gone, so its patch in ${list.path} is skipped"); return@forEach }
+                var text = file.readText()
+                edits.forEach { (old, new) ->
+                    if (old in text) text = text.replace(old, new)
+                    else logger.quiet("couchside: \"$old\" is no longer in $path, so that patch in ${list.path} is skipped")
+                }
+                write(path, text)
+            }
         }
         libraryPatches.get().forEach { (list, jars) ->
             PatchList.read(File(list)).forEach { (path, edits) ->
