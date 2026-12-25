@@ -22,6 +22,9 @@ couchside myapp --app       # the app itself instead of its home screen
 couchside                   # lists the projects
 ```
 
+On Windows, use `bin\couchside.cmd` (it runs `bin\couchside.ps1`) the same way; `couchside menu NAME` adds a Start menu
+shortcut, and what the app saves goes in `%APPDATA%\Couchside\data\NAME`.
+
 Link `bin/couchside` from somewhere on your PATH (`ln -s "$PWD/bin/couchside" ~/.local/bin/couchside`). It needs a
 JDK 21 (`JAVA_HOME`) and an Android SDK with one platform installed (`ANDROID_HOME`, for `android.jar`).
 
@@ -104,7 +107,7 @@ file: app/src/main/kotlin/com/example/tv/Graph.kt
 - Protected (DRM) video, and passthrough of Dolby or DTS to a receiver (audio is mixed to stereo).
 - Picture subtitles (PGS, VobSub) and libass drawing; text subtitles an app draws itself work.
 - MediaSession and other Binder-backed services, voice input.
-- A Windows build is untested (the code and native libraries are portable; the launcher is a bash script).
+- Windows is tried only with one project so far (it builds and opens on Windows 11 x64; video playback there is untested); macOS is untested.
 
 ## Building by hand
 
