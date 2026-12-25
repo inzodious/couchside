@@ -121,13 +121,24 @@ function Build {
   Get-Content "$log.err" | Add-Content $log; Remove-Item "$log.err"
   if ($p.ExitCode -ne 0) { return $false }
   Set-Content -Encoding ascii "$app.new\stamp" (Stamp)
+  if (-not (Swap)) { Notify "$name is open, so the new build takes over when you next open it." }
+  return $true
+}
+
+# Puts a finished build in place of the one in use. Windows won't move a folder whose files the app has open, so while
+# it runs the new build waits beside it, and the next launch swaps it in.
+function Swap {
+  if (-not (Test-Path "$app.new\stamp")) { return $true }
   Remove-Item -Recurse -Force "$app.old" -ErrorAction SilentlyContinue
-  if (Test-Path $app) { Move-Item $app "$app.old" }
+  try {
+    if (Test-Path $app) { Move-Item $app "$app.old" -ErrorAction Stop }
+  } catch { return $false }
   Move-Item "$app.new" $app
   Remove-Item -Recurse -Force "$app.old" -ErrorAction SilentlyContinue
   return $true
 }
 
+$null = Swap
 if (($update -or $rebuild) -and ($rebuild -or -not (Test-Path $app) -or (Stamp) -ne (Get-Content "$app\stamp" -ErrorAction SilentlyContinue))) {
   if (-not (Test-Path $app)) { Notify "Building $name for the first time (a few minutes)..." }
   if (-not (Build)) {
