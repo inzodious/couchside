@@ -27,7 +27,8 @@ public class AudioManager {
         ACTION_HDMI_AUDIO_PLUG = "android.media.action.HDMI_AUDIO_PLUG";
 
     private static final int MAX = 15;
-    private static volatile int volume = 10;
+    // Full: on a PC the PC's own volume is the knob, and nothing in the window turns the TV's (10 played 12.5 dB down).
+    private static volatile int volume = MAX;
     private static volatile boolean muted = System.getenv("COUCHSIDE_MUTE") != null; // Tests run silent.
     private static final AtomicInteger sessions = new AtomicInteger(1000);
     static final Set<AudioTrack> tracks = new CopyOnWriteArraySet<>();

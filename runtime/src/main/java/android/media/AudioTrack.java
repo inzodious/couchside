@@ -53,7 +53,7 @@ public class AudioTrack {
     private final AudioFormat format;
     private SourceDataLine line;
     private int state = STATE_UNINITIALIZED, playState = PLAYSTATE_STOPPED;
-    private long base;
+    private long lineAt, played;
     private float volume = 1f;
     private byte[] out = new byte[16384];
     private PlaybackParams params = new PlaybackParams();
@@ -143,7 +143,8 @@ public class AudioTrack {
     public void flush() {
         if (line == null || playState == PLAYSTATE_PLAYING) return;
         line.flush();
-        base = line.getLongFramePosition();
+        lineAt = line.getLongFramePosition();
+        played = 0;
     }
 
     public void release() {
@@ -159,12 +160,26 @@ public class AudioTrack {
 
     public int getPlaybackHeadPosition() {
         if (line == null) return 0;
-        return (int) (line.getLongFramePosition() - base);
+        return (int) played();
+    }
+
+    /**
+     * Frames played since the last flush, never less than last time. Around an underrun, Windows' sound output reports
+     * a position up to two seconds behind for a moment, then the right one again; ExoPlayer would take that step back
+     * as its 32-bit counter wrapping and jump a day ahead, freezing the picture. A step back is waited out.
+     */
+    private long played() {
+        long at = line.getLongFramePosition();
+        if (at > lineAt) {
+            played += at - lineAt;
+            lineAt = at;
+        }
+        return played;
     }
 
     public boolean getTimestamp(AudioTimestamp timestamp) {
         if (line == null || playState != PLAYSTATE_PLAYING) return false;
-        timestamp.framePosition = line.getLongFramePosition() - base;
+        timestamp.framePosition = played();
         timestamp.nanoTime = System.nanoTime();
         return true;
     }
