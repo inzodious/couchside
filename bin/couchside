@@ -109,8 +109,9 @@ fi
 [[ -d $app ]] || { notify "$name isn't built yet (see $DATA/apps/$name.build.log)."; exit 1; }
 
 cd "$app"
-# COUCHSIDE_JAVA_OPTS adds JVM flags (-Dskiko.fps.enabled=true logs the frame rate).
+# COUCHSIDE_JAVA_OPTS adds JVM flags (-Dskiko.fps.enabled=true logs the frame rate). JavaCPP (FFmpeg's bindings) stalls
+# every allocation once the process uses more than twice the heap, which a window, Skia and the GPU reach: maxPhysicalBytes=0.
 # shellcheck disable=SC2086
-exec "$JAVA_HOME/bin/java" -Xmx1g -XX:+UseZGC -Dsun.java2d.uiScale.enabled=true ${COUCHSIDE_JAVA_OPTS:-} \
+exec "$JAVA_HOME/bin/java" -Xmx1g -XX:+UseZGC -Dsun.java2d.uiScale.enabled=true -Dorg.bytedeco.javacpp.maxPhysicalBytes=0 ${COUCHSIDE_JAVA_OPTS:-} \
   --add-opens java.desktop/sun.awt.X11=ALL-UNNAMED --enable-native-access=ALL-UNNAMED \
   -cp "$(paste -sd: classpath.txt)" couchside.MainKt "${args[@]}" >"$DATA/apps/$name.log" 2>&1

@@ -112,9 +112,12 @@ function Stamp {
 function Build {
   Remove-Item -Recurse -Force "$app.new" -ErrorAction SilentlyContinue
   $log = "$Data\apps\$name.build.log"
-  $p = Start-Process "$Sim\gradlew.bat" -WorkingDirectory $Sim -NoNewWindow -Wait -PassThru `
+  # Waited on by hand: Start-Process -Wait also waits for the Gradle daemon the build starts, which never exits.
+  $p = Start-Process "$Sim\gradlew.bat" -WorkingDirectory $Sim -NoNewWindow -PassThru `
     -ArgumentList '--console=plain', '-q', ':app:stage', "`"-Ptarget=$target`"", "`"-Pstage=$app.new`"" `
     -RedirectStandardOutput $log -RedirectStandardError "$log.err"
+  $null = $p.Handle # Kept open, or ExitCode comes back empty.
+  $p.WaitForExit()
   Get-Content "$log.err" | Add-Content $log; Remove-Item "$log.err"
   if ($p.ExitCode -ne 0) { return $false }
   Set-Content -Encoding ascii "$app.new\stamp" (Stamp)
@@ -135,9 +138,10 @@ if (($update -or $rebuild) -and ($rebuild -or -not (Test-Path $app) -or (Stamp) 
 if ($rebuild) { exit 0 }
 if (-not (Test-Path $app)) { Notify "$name isn't built yet (see $Data\apps\$name.build.log)."; exit 1 }
 
-# COUCHSIDE_JAVA_OPTS adds JVM flags (-Dskiko.fps.enabled=true logs the frame rate).
+# COUCHSIDE_JAVA_OPTS adds JVM flags (-Dskiko.fps.enabled=true logs the frame rate). JavaCPP (FFmpeg's bindings) stalls
+# every allocation once the process uses more than twice the heap, which a window, Skia and the GPU reach: maxPhysicalBytes=0.
 $cp = (Get-Content "$app\classpath.txt" | Where-Object { $_ }) -join ';'
-$jvm = @('-Xmx1g', '-XX:+UseZGC', '-Dsun.java2d.uiScale.enabled=true') + @(($env:COUCHSIDE_JAVA_OPTS -split '\s+') | Where-Object { $_ }) +
+$jvm = @('-Xmx1g', '-XX:+UseZGC', '-Dsun.java2d.uiScale.enabled=true', '-Dorg.bytedeco.javacpp.maxPhysicalBytes=0') + @(($env:COUCHSIDE_JAVA_OPTS -split '\s+') | Where-Object { $_ }) +
   @('--enable-native-access=ALL-UNNAMED', '-cp', "`"$cp`"", 'couchside.MainKt') + ($rest | ForEach-Object { "`"$_`"" })
 $p = Start-Process -FilePath "$env:JAVA_HOME\bin\javaw.exe" -ArgumentList $jvm -WorkingDirectory $app -PassThru -Wait `
   -RedirectStandardOutput "$Data\apps\$name.log" -RedirectStandardError "$Data\apps\$name.err.log"

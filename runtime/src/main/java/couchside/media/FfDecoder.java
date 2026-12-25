@@ -51,6 +51,10 @@ public final class FfDecoder implements AutoCloseable {
     private final AVPacket packet = av_packet_alloc();
     private final AVFrame frame = av_frame_alloc();
     private final AVFrame transfer = av_frame_alloc();
+    // Made once: JavaCPP checks the process's memory on every allocation, and once it's past its limit (twice the heap)
+    // each one waits on garbage collection for ~200 ms, which per frame made video crawl and sound break up.
+    private final PointerPointer<BytePointer> plane = new PointerPointer<BytePointer>(1);
+    private final org.bytedeco.javacpp.IntPointer stride = new org.bytedeco.javacpp.IntPointer(1);
     private final AVRational microseconds = av_make_q(1, 1_000_000);
     private BytePointer input = new BytePointer(av_malloc(1 << 20)).capacity(1 << 20);
     private long inputCapacity = 1 << 20;
@@ -271,12 +275,9 @@ public final class FfDecoder implements AutoCloseable {
             picture = new BytePointer(av_malloc(bytes)).capacity(bytes);
             pictureCapacity = bytes;
         }
-        PointerPointer<BytePointer> out = new PointerPointer<BytePointer>(1);
-        out.put(0, picture);
-        org.bytedeco.javacpp.IntPointer stride = new org.bytedeco.javacpp.IntPointer(1).put(0, outW * 4);
-        sws_scale(scaler, source.data(), source.linesize(), 0, h, out, stride);
-        out.close();
-        stride.close();
+        plane.put(0, picture);
+        stride.put(0, outW * 4);
+        sws_scale(scaler, source.data(), source.linesize(), 0, h, plane, stride);
         Picture result = into != null && into.width == outW && into.height == outH ? into : new Picture(outW, outH);
         picture.position(0).get(result.pixels, 0, (int) bytes);
         result.ptsUs = framePtsUs();
@@ -304,10 +305,8 @@ public final class FfDecoder implements AutoCloseable {
             soundCapacity = bytes;
             sound = new BytePointer(av_malloc(bytes)).capacity(bytes);
         }
-        PointerPointer<BytePointer> out = new PointerPointer<BytePointer>(1);
-        out.put(0, sound);
-        int made = swr_convert(resampler, out, samples + 256, frame.extended_data(), samples);
-        out.close();
+        plane.put(0, sound);
+        int made = swr_convert(resampler, plane, samples + 256, frame.extended_data(), samples);
         if (made <= 0) return null;
         byte[] pcm = new byte[made * 4];
         sound.position(0).get(pcm);
@@ -323,6 +322,8 @@ public final class FfDecoder implements AutoCloseable {
         av_packet_free(packet);
         av_frame_free(frame);
         av_frame_free(transfer);
+        plane.close();
+        stride.close();
         if (scaler != null) sws_freeContext(scaler);
         if (resampler != null) swr_free(resampler);
         av_free(input);
