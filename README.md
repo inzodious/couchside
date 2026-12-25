@@ -22,6 +22,9 @@ couchside myapp --app       # the app itself instead of its home screen
 couchside                   # lists the projects
 ```
 
+On Windows, use `bin\couchside.cmd` (it runs `bin\couchside.ps1`) the same way; `couchside menu NAME` adds a Start menu
+shortcut, and what the app saves goes in `%APPDATA%\Couchside\data\NAME`.
+
 Link `bin/couchside` from somewhere on your PATH (`ln -s "$PWD/bin/couchside" ~/.local/bin/couchside`). It needs a
 JDK 21 (`JAVA_HOME`) and an Android SDK with one platform installed (`ANDROID_HOME`, for `android.jar`).
 
@@ -44,6 +47,8 @@ Flags, after the project name:
 Environment: `COUCHSIDE_LOG=v|d|i|w|e` sets how much logcat reaches the log, `COUCHSIDE_JAVA_OPTS` adds JVM flags
 (`-Dskiko.fps.enabled=true` logs the frame rate), `COUCHSIDE_SOFTWARE_VIDEO=1` keeps video decoding off the graphics
 card, and `COUCHSIDE_MUTE=1` starts silent.
+`COUCHSIDE_KEY_SOUNDS=1` plays a TV's own key sounds (a tick as the D-pad moves focus, a click for OK), for an app
+that leaves them to the TV; they're off by default so an app's own sounds (through a `SoundPool`) aren't doubled.
 
 ## The remote
 
@@ -104,7 +109,7 @@ file: app/src/main/kotlin/com/example/tv/Graph.kt
 - Protected (DRM) video, and passthrough of Dolby or DTS to a receiver (audio is mixed to stereo).
 - Picture subtitles (PGS, VobSub) and libass drawing; text subtitles an app draws itself work.
 - MediaSession and other Binder-backed services, voice input.
-- A Windows build is untested (the code and native libraries are portable; the launcher is a bash script).
+- Windows is tried only with one project so far (it builds and opens on Windows 11 x64; video playback there is untested); macOS is untested.
 
 ## Building by hand
 

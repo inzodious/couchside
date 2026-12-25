@@ -9,7 +9,7 @@ import java.util.concurrent.atomic.AtomicInteger;
 
 /**
  * The TV's audio settings: one music volume (0-15, as a TV's), which every AudioTrack plays at, audio focus that's
- * always granted, and stereo PCM out with no HDMI devices to pass Dolby or DTS through to.
+ * always granted, stereo PCM out with no HDMI devices to pass Dolby or DTS through to, and the system's key sounds.
  */
 public class AudioManager {
     public static final int STREAM_VOICE_CALL = 0, STREAM_SYSTEM = 1, STREAM_RING = 2, STREAM_MUSIC = 3, STREAM_ALARM = 4, STREAM_NOTIFICATION = 5;
@@ -18,6 +18,10 @@ public class AudioManager {
     public static final int AUDIOFOCUS_NONE = 0, AUDIOFOCUS_GAIN = 1, AUDIOFOCUS_GAIN_TRANSIENT = 2, AUDIOFOCUS_GAIN_TRANSIENT_MAY_DUCK = 3,
         AUDIOFOCUS_LOSS = -1, AUDIOFOCUS_LOSS_TRANSIENT = -2, AUDIOFOCUS_LOSS_TRANSIENT_CAN_DUCK = -3;
     public static final int AUDIOFOCUS_REQUEST_FAILED = 0, AUDIOFOCUS_REQUEST_GRANTED = 1, AUDIOFOCUS_REQUEST_DELAYED = 2;
+    public static final int FX_KEY_CLICK = 0, FX_FOCUS_NAVIGATION_UP = 1, FX_FOCUS_NAVIGATION_DOWN = 2, FX_FOCUS_NAVIGATION_LEFT = 3,
+        FX_FOCUS_NAVIGATION_RIGHT = 4, FX_KEYPRESS_STANDARD = 5, FX_KEYPRESS_SPACEBAR = 6, FX_KEYPRESS_DELETE = 7, FX_KEYPRESS_RETURN = 8,
+        FX_KEYPRESS_INVALID = 9, FX_BACK = 10, FX_HOME = 11, FX_FOCUS_NAVIGATION_REPEAT_1 = 12, FX_FOCUS_NAVIGATION_REPEAT_2 = 13,
+        FX_FOCUS_NAVIGATION_REPEAT_3 = 14, FX_FOCUS_NAVIGATION_REPEAT_4 = 15;
     public static final int GET_DEVICES_INPUTS = 1, GET_DEVICES_OUTPUTS = 2, GET_DEVICES_ALL = 3;
     public static final int MODE_NORMAL = 0, RINGER_MODE_NORMAL = 2, AUDIO_SESSION_ID_GENERATE = 0, SUCCESS = 0, ERROR = -1;
     public static final int DIRECT_PLAYBACK_NOT_SUPPORTED = 0, PLAYBACK_OFFLOAD_NOT_SUPPORTED = 0;
@@ -27,7 +31,8 @@ public class AudioManager {
         ACTION_HDMI_AUDIO_PLUG = "android.media.action.HDMI_AUDIO_PLUG";
 
     private static final int MAX = 15;
-    private static volatile int volume = 10;
+    // Full: on a PC the PC's own volume is the knob, and nothing in the window turns the TV's (10 played 12.5 dB down).
+    private static volatile int volume = MAX;
     private static volatile boolean muted = System.getenv("COUCHSIDE_MUTE") != null; // Tests run silent.
     private static final AtomicInteger sessions = new AtomicInteger(1000);
     static final Set<AudioTrack> tracks = new CopyOnWriteArraySet<>();
@@ -100,8 +105,8 @@ public class AudioManager {
     public boolean isMicrophoneMute() { return true; }
     public boolean isWiredHeadsetOn() { return false; }
     public boolean isBluetoothA2dpOn() { return false; }
-    public void playSoundEffect(int effectType) {}
-    public void playSoundEffect(int effectType, float volume) {}
+    public void playSoundEffect(int effectType) { SoundEffects.play(effectType, -1f); }
+    public void playSoundEffect(int effectType, float volume) { SoundEffects.play(effectType, volume); }
     public void loadSoundEffects() {}
     public void unloadSoundEffects() {}
     public void registerMediaButtonEventReceiver(android.content.ComponentName receiver) {}

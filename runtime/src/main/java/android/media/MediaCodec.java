@@ -353,6 +353,7 @@ public final class MediaCodec {
                 if (renderedHandler != null) renderedHandler.post(r); else r.run();
             }
         } else {
+            if (s != null && !render) s.output().getStats().dropped();
             recycle(o);
         }
     }
@@ -433,7 +434,9 @@ public final class MediaCodec {
                 Surface s = surface;
                 VideoOutput out = s != null ? s.output() : null;
                 if (out != null) { decoder.maxWidth = out.getViewWidth(); decoder.maxHeight = out.getViewHeight(); }
+                long started = System.nanoTime();
                 o.picture = decoder.picture(out != null ? out.spare() : null);
+                if (out != null) out.getStats().decoded(System.nanoTime() - started);
                 if (o.picture == null) continue;
                 checkVideoFormat(gen);
                 o.info.set(0, 1, o.picture.ptsUs, 0);

@@ -149,6 +149,7 @@ object RemoteKeys {
             return
         }
         val used = runCatching { Activities.key(event) }.onFailure { android.util.Log.e("Simulator", "Key ${KeyEvent.keyCodeToString(code)} failed", it) }.getOrDefault(true)
+        if (event.action == KeyEvent.ACTION_DOWN) keySound(code, used, event.repeatCount)
         // A PC's Backspace is the remote's Back wherever nothing wants it as Delete.
         if (code == KeyEvent.KEYCODE_DEL) {
             if (event.action == KeyEvent.ACTION_DOWN && event.repeatCount == 0) backFromDelete = !used
@@ -156,6 +157,22 @@ object RemoteKeys {
                 runCatching { Activities.key(KeyEvent(event.downTime, event.eventTime, event.action, KeyEvent.KEYCODE_BACK, 0, event.metaState)) }
             }
         }
+    }
+
+    /**
+     * The sound the TV itself plays for a key: a tick when a D-pad press moves focus (the app used it; at the edge of a
+     * list it doesn't, and stays quiet), a click for OK, and Back's own sound. Held keys tick on every repeat.
+     */
+    private fun keySound(code: Int, used: Boolean, repeats: Int) {
+        val effect = when (code) {
+            KeyEvent.KEYCODE_DPAD_UP, KeyEvent.KEYCODE_DPAD_DOWN, KeyEvent.KEYCODE_DPAD_LEFT, KeyEvent.KEYCODE_DPAD_RIGHT ->
+                if (used) android.media.AudioManager.FX_FOCUS_NAVIGATION_UP else return
+            KeyEvent.KEYCODE_DPAD_CENTER, KeyEvent.KEYCODE_ENTER, KeyEvent.KEYCODE_NUMPAD_ENTER ->
+                if (repeats == 0) android.media.AudioManager.FX_KEY_CLICK else return
+            KeyEvent.KEYCODE_BACK -> if (repeats == 0) android.media.AudioManager.FX_BACK else return
+            else -> return
+        }
+        android.media.AudioManager.instance().playSoundEffect(effect)
     }
 
     private var typed: Char = AwtKey.CHAR_UNDEFINED

@@ -123,7 +123,11 @@ public class View {
     public void announceForAccessibility(CharSequence text) { couchside.shim.Device.announce(text); }
     public void sendAccessibilityEvent(int eventType) {}
     public boolean performHapticFeedback(int feedbackConstant) { return false; }
-    public void playSoundEffect(int soundConstant) {}
+    /** SoundEffectConstants: 0 is a click, 1 to 8 a focus move (the TV plays one sound for every direction). */
+    public void playSoundEffect(int soundConstant) {
+        android.media.AudioManager.instance().playSoundEffect(soundConstant >= 1 && soundConstant <= 8
+            ? android.media.AudioManager.FX_FOCUS_NAVIGATION_UP : android.media.AudioManager.FX_KEY_CLICK);
+    }
     public void invalidate() {}
     public void postInvalidate() {}
     public void postInvalidateOnAnimation() {}

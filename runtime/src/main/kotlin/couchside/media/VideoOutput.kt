@@ -42,6 +42,7 @@ class VideoOutput {
     /** Shows [picture] at [atNanos] (System.nanoTime), or now. */
     fun show(picture: FfDecoder.Picture, atNanos: Long = 0) {
         val wait = atNanos - System.nanoTime()
+        if (atNanos != 0L) stats.released(wait)
         if (wait > 1_000_000) clock.schedule({ swap(picture) }, wait, TimeUnit.NANOSECONDS) else swap(picture)
     }
 
@@ -54,6 +55,9 @@ class VideoOutput {
         tick++
     }
 
+    /** How each picture fared, logged every few seconds while video plays (COUCHSIDE_LOG=d shows it). */
+    val stats = Stats()
+
     @Volatile var shownCount = 0L
         private set
     @Volatile var drawnCount = 0L
@@ -61,6 +65,7 @@ class VideoOutput {
 
     private fun swap(picture: FfDecoder.Picture) {
         shownCount++
+        stats.shown()
         val before = shown
         shown = picture
         if (before != null && before !== picture && before !== imageOf) recycle(before)
@@ -102,6 +107,7 @@ enum class Fit { Fit, Fill, Zoom }
 fun VideoOutputView(output: VideoOutput, modifier: Modifier = Modifier, fit: Fit = Fit.Fit) {
     Canvas(modifier.onSizeChanged { output.viewWidth = it.width; output.viewHeight = it.height }) {
         output.tick
+        val started = System.nanoTime()
         val image = output.current() ?: return@Canvas
         output.drawnCount++
         val w = image.width.toFloat()
@@ -121,5 +127,38 @@ fun VideoOutputView(output: VideoOutput, modifier: Modifier = Modifier, fit: Fit
             dstSize = IntSize(dw.roundToInt(), dh.roundToInt()),
             filterQuality = FilterQuality.Medium,
         )
+        output.stats.drawn(System.nanoTime() - started)
+    }
+}
+
+/** Counts for one output: pictures decoded (and how long FFmpeg's decode, copy and scale took), dropped, shown and drawn. */
+class Stats {
+    private var since = System.nanoTime()
+    private var decoded = 0; private var decodeNs = 0L; private var decodeMax = 0L
+    private var dropped = 0; private var shown = 0; private var late = 0; private var earliest = Long.MAX_VALUE
+    private var drawn = 0; private var drawNs = 0L; private var drawMax = 0L
+    private var lastShown = 0L; private var shownGapMax = 0L; private var lastDrawn = 0L; private var drawnGapMax = 0L
+
+    @Synchronized fun decoded(ns: Long) { decoded++; decodeNs += ns; decodeMax = maxOf(decodeMax, ns); maybeLog() }
+    @Synchronized fun dropped() { dropped++ }
+    @Synchronized fun shown() {
+        val now = System.nanoTime(); if (lastShown != 0L) shownGapMax = maxOf(shownGapMax, now - lastShown); lastShown = now; shown++
+    }
+    @Synchronized fun drawn(ns: Long) {
+        val now = System.nanoTime(); if (lastDrawn != 0L) drawnGapMax = maxOf(drawnGapMax, now - lastDrawn); lastDrawn = now
+        drawn++; drawNs += ns; drawMax = maxOf(drawMax, ns)
+    }
+    /** A picture released for [aheadNs] from now (negative: already late). */
+    @Synchronized fun released(aheadNs: Long) { if (aheadNs < -10_000_000) late++; earliest = minOf(earliest, aheadNs) }
+
+    private fun maybeLog() {
+        val now = System.nanoTime()
+        val s = (now - since) / 1e9
+        if (s < 5) return
+        android.util.Log.d("CouchsideVideo", "%.1f s: decoded %d (%.1f ms avg, %.1f max), dropped %d, released late %d (least ahead %.1f ms), shown %d (gap max %.1f ms), drawn %d (%.1f ms avg, %.1f max, gap max %.1f ms)".format(
+            s, decoded, decodeNs / 1e6 / maxOf(1, decoded), decodeMax / 1e6, dropped, late, earliest / 1e6, shown, shownGapMax / 1e6,
+            drawn, drawNs / 1e6 / maxOf(1, drawn), drawMax / 1e6, drawnGapMax / 1e6))
+        since = now; decoded = 0; decodeNs = 0; decodeMax = 0; dropped = 0; shown = 0; drawn = 0; drawNs = 0; drawMax = 0
+        late = 0; earliest = Long.MAX_VALUE; shownGapMax = 0; drawnGapMax = 0
     }
 }

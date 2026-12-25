@@ -20,8 +20,6 @@ import androidx.compose.ui.semantics.SemanticsOwner
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.semantics.getOrNull
 import androidx.compose.ui.unit.IntSize
-import kotlinx.coroutines.delay
-import kotlinx.coroutines.launch
 
 /**
  * The mouse, for a TV app that only knows the remote: a left click on something that can take focus focuses it and
@@ -87,11 +85,12 @@ private class PointerNode(var enabled: () -> Boolean) : Modifier.Node(), Pointer
     private fun activate(node: SemanticsNode) {
         val focused = node.config.getOrNull(SemanticsProperties.Focused) == true
         if (!focused) node.config.getOrNull(SemanticsActions.RequestFocus)?.action?.invoke()
-        coroutineScope.launch {
-            if (!focused) delay(50)
+        // After this pointer event is done, on the AWT thread: run inside Compose's dispatch of the event (as a coroutine
+        // of this node was), a click that changes the screen broke Compose's coroutine machinery and the window with it.
+        javax.swing.Timer(if (focused) 0 else 50) {
             val click = node.config.getOrNull(SemanticsActions.OnClick)?.action
             if (click != null) click() else RemoteKeys.tap(KeyEvent.KEYCODE_DPAD_CENTER)
-        }
+        }.apply { isRepeats = false }.start()
     }
 
     private fun focusableAt(point: Offset): SemanticsNode? {

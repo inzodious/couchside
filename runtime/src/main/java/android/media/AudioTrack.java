@@ -53,7 +53,9 @@ public class AudioTrack {
     private final AudioFormat format;
     private SourceDataLine line;
     private int state = STATE_UNINITIALIZED, playState = PLAYSTATE_STOPPED;
-    private long base;
+    private long lineAt, played;
+    private int underruns, loggedUnderruns;
+    private long loggedAt = System.nanoTime();
     private float volume = 1f;
     private byte[] out = new byte[16384];
     private PlaybackParams params = new PlaybackParams();
@@ -120,7 +122,7 @@ public class AudioTrack {
     public int getBufferSizeInFrames() { return bufferBytes / 4; }
     public int getBufferCapacityInFrames() { return bufferBytes / 4; }
     public int setBufferSizeInFrames(int frames) { return bufferBytes / 4; }
-    public int getUnderrunCount() { return 0; }
+    public int getUnderrunCount() { return underruns; }
     public boolean isOffloadedPlayback() { return false; }
     public PlaybackParams getPlaybackParams() { return params; }
     public void setPlaybackParams(PlaybackParams p) { params = p; }
@@ -143,7 +145,8 @@ public class AudioTrack {
     public void flush() {
         if (line == null || playState == PLAYSTATE_PLAYING) return;
         line.flush();
-        base = line.getLongFramePosition();
+        lineAt = line.getLongFramePosition();
+        played = 0;
     }
 
     public void release() {
@@ -159,12 +162,26 @@ public class AudioTrack {
 
     public int getPlaybackHeadPosition() {
         if (line == null) return 0;
-        return (int) (line.getLongFramePosition() - base);
+        return (int) played();
+    }
+
+    /**
+     * Frames played since the last flush, never less than last time. Around an underrun, Windows' sound output reports
+     * a position up to two seconds behind for a moment, then the right one again; ExoPlayer would take that step back
+     * as its 32-bit counter wrapping and jump a day ahead, freezing the picture. A step back is waited out.
+     */
+    private long played() {
+        long at = line.getLongFramePosition();
+        if (at > lineAt) {
+            played += at - lineAt;
+            lineAt = at;
+        }
+        return played;
     }
 
     public boolean getTimestamp(AudioTimestamp timestamp) {
         if (line == null || playState != PLAYSTATE_PLAYING) return false;
-        timestamp.framePosition = line.getLongFramePosition() - base;
+        timestamp.framePosition = played();
         timestamp.nanoTime = System.nanoTime();
         return true;
     }
@@ -204,6 +221,13 @@ public class AudioTrack {
     /** Takes as much as the PC's buffer has room for (all of it when blocking), and says how many bytes it took. */
     public int write(ByteBuffer data, int size, int mode) {
         if (line == null) return ERROR_INVALID_OPERATION;
+        // The PC's buffer ran dry since the last write: the sound had a gap (and the clock stood still).
+        if (playState == PLAYSTATE_PLAYING && line.available() >= line.getBufferSize()) underruns++;
+        if (System.nanoTime() - loggedAt > 5_000_000_000L) {
+            if (underruns != loggedUnderruns) android.util.Log.d("CouchsideAudio", (underruns - loggedUnderruns) + " underruns in " + (System.nanoTime() - loggedAt) / 1_000_000 + " ms, buffer " + line.getBufferSize() / 4 * 1000 / sampleRate + " ms");
+            loggedUnderruns = underruns;
+            loggedAt = System.nanoTime();
+        }
         ByteBuffer in = data.duplicate().order(ByteOrder.LITTLE_ENDIAN);
         int frames = Math.min(size, in.remaining()) / inFrame;
         if (mode == WRITE_NON_BLOCKING) frames = Math.min(frames, line.available() / 4);
