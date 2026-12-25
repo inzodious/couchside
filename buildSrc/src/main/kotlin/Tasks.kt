@@ -154,7 +154,7 @@ abstract class WriteTarget : DefaultTask() {
 
 /**
  * Compose for Android gives a key event's `nativeKeyEvent` as android.view.KeyEvent; on desktop it's an AWT event.
- * For every package of the app that reads it, this writes `repeatCount`/`eventTime` extensions in
+ * For every package of the app that reads it, this writes extensions for the event's common getters in
  * that package, answered with the Android event the simulator's remote sent (couchside.shim.Keys).
  */
 abstract class GenerateNativeKeys : DefaultTask() {
@@ -177,6 +177,12 @@ abstract class GenerateNativeKeys : DefaultTask() {
                 |
                 |internal val Any.repeatCount: Int get() = couchside.shim.Keys.current?.repeatCount ?: 0
                 |internal val Any.eventTime: Long get() = couchside.shim.Keys.current?.eventTime ?: android.os.SystemClock.uptimeMillis()
+                |internal val Any.downTime: Long get() = couchside.shim.Keys.current?.downTime ?: android.os.SystemClock.uptimeMillis()
+                |internal val Any.keyCode: Int get() = couchside.shim.Keys.current?.keyCode ?: android.view.KeyEvent.KEYCODE_UNKNOWN
+                |internal val Any.scanCode: Int get() = couchside.shim.Keys.current?.scanCode ?: 0
+                |internal val Any.metaState: Int get() = couchside.shim.Keys.current?.metaState ?: 0
+                |internal val Any.isLongPress: Boolean get() = couchside.shim.Keys.current?.isLongPress ?: false
+                |internal val Any.isCanceled: Boolean get() = couchside.shim.Keys.current?.isCanceled ?: false
                 |""".trimMargin(),
             )
         }
@@ -186,7 +192,8 @@ abstract class GenerateNativeKeys : DefaultTask() {
 /**
  * The few lines of an app, or of a library's sources, that name something only Android has and that no shim can stand
  * in for. A patches.txt lists blocks of `file: <path>` and `- <old>` / `+ <new>` pairs (exact text within one line);
- * the patched copy is compiled in place of the original, and the build stops when an old text is gone.
+ * the patched copy is compiled in place of the original. An app patch that no longer fits is skipped with a warning;
+ * a library patch whose old text is gone stops the build.
  */
 object PatchList {
     fun read(file: File): Map<String, List<Pair<String, String>>> {
@@ -211,6 +218,8 @@ abstract class PatchSources : DefaultTask() {
     /** The app's patch list (paths under the project root). */
     @get:InputFiles abstract val projectPatches: ConfigurableFileCollection
     @get:Input abstract val root: Property<String>
+    /** The project's files the patches apply to, so a change to one of them patches it again. */
+    @get:InputFiles abstract val patchedFiles: ConfigurableFileCollection
     /** Libraries' patch lists (paths inside the library's sources jar), each with its sources jars. */
     @get:Input abstract val libraryPatches: MapProperty<String, List<String>>
     @get:OutputDirectory abstract val out: DirectoryProperty
@@ -234,8 +243,20 @@ abstract class PatchSources : DefaultTask() {
             }
             return text
         }
+        // The app's own files change all the time, so a patch that no longer fits is skipped with a warning rather than
+        // stopping the build: a deleted file needs no patch, and a changed line may not need one any more. If it still
+        // does, the compiler names the line. (Library patches stay strict: a library's sources only change with its version.)
         projectPatches.files.forEach { list ->
-            PatchList.read(list).forEach { (path, edits) -> write(path, apply(list.path, path, File(root.get(), path).readText(), edits)) }
+            PatchList.read(list).forEach { (path, edits) ->
+                val file = File(root.get(), path)
+                if (!file.isFile) { logger.quiet("couchside: $path is gone, so its patch in ${list.path} is skipped"); return@forEach }
+                var text = file.readText()
+                edits.forEach { (old, new) ->
+                    if (old in text) text = text.replace(old, new)
+                    else logger.quiet("couchside: \"$old\" is no longer in $path, so that patch in ${list.path} is skipped")
+                }
+                write(path, text)
+            }
         }
         libraryPatches.get().forEach { (list, jars) ->
             PatchList.read(File(list)).forEach { (path, edits) ->
