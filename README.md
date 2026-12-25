@@ -47,6 +47,7 @@ Flags, after the project name:
 Environment: `COUCHSIDE_LOG=v|d|i|w|e` sets how much logcat reaches the log, `COUCHSIDE_JAVA_OPTS` adds JVM flags
 (`-Dskiko.fps.enabled=true` logs the frame rate), `COUCHSIDE_SOFTWARE_VIDEO=1` keeps video decoding off the graphics
 card, and `COUCHSIDE_MUTE=1` starts silent.
+The TV's own key sounds (a tick as the D-pad moves focus, a click for OK) play unless `COUCHSIDE_KEY_SOUNDS=0`.
 
 ## The remote
 
