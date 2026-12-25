@@ -9,11 +9,12 @@ import javax.sound.sampled.SourceDataLine;
  * The TV's own interface sounds: the soft tick a TV plays as the D-pad moves focus, and the click of OK (and Back).
  * They're the system's, not the app's, so they're made here rather than shipped: short tones shaped to sound like a
  * TV's, played at the TV's volume on a line of their own so they never wait behind a video's sound.
- * COUCHSIDE_KEY_SOUNDS=0 turns them off.
+ * They're off unless COUCHSIDE_KEY_SOUNDS=1: an app that plays its own (Uplink does, through a SoundPool) would
+ * otherwise be heard twice.
  */
 final class SoundEffects {
     private static final int RATE = 48000;
-    private static final boolean ON = !"0".equals(System.getenv("COUCHSIDE_KEY_SOUNDS"));
+    private static final boolean ON = "1".equals(System.getenv("COUCHSIDE_KEY_SOUNDS"));
     private static final short[] TICK = tone(1750f, 0.028f, 0.22f, 90f);
     private static final short[] CLICK = tone(1050f, 0.045f, 0.3f, 60f);
     private static final short[] BACK = tone(800f, 0.045f, 0.26f, 60f);
